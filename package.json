@@ -1,0 +1,29 @@
+{
+  "name": "psa-preparation-service",
+  "version": "1.0.0",
+  "description": "Local PSA preparation lists and end-of-day E-Kanban reconciliation",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node dist/main.js",
+    "once": "node dist/main.js --once",
+    "check": "node dist/main.js --check",
+    "demo": "node dist/demo.js",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "csv-parse": "7.0.3",
+    "exceljs": "4.4.0",
+    "pg": "8.23.1",
+    "dotenv": "16.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}

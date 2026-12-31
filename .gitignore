@@ -1,0 +1,5 @@
+.env
+local/
+demo-output/
+node_modules/
+*.log
