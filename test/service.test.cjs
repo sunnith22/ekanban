@@ -276,3 +276,49 @@ test("master version change between same-day PSAs closes with audit warning", as
     .join(" ");
   assert.match(overviewText, /binSize: 10 -> 12/);
 });
+test("GD and TNGA can share one scan folder while keeping separate PSA subfolders", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "psa-shared-scans-"));
+  const psaRoot = path.join(home, "psa_sequence");
+  const psaGD = path.join(psaRoot, "GD");
+  const psaTNGA = path.join(psaRoot, "TNGA");
+  const sharedScans = path.join(home, "network_share");
+  for (const dir of [psaGD, psaTNGA, sharedScans]) fs.mkdirSync(dir, { recursive: true });
+  const gdInput = { plant: 1, psa: psaGD, scans: sharedScans };
+  const tngaInput = { plant: 2, psa: psaTNGA, scans: sharedScans };
+  const local = new Local(home, [gdInput, tngaInput]);
+  const db = new Store(local);
+  t.after(() => {
+    db.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  // Still reject duplicate PSA directories or PSA == scans
+  assert.throws(() => new Local(home, [gdInput, { ...tngaInput, psa: psaGD }]), /distinct PSA/);
+  assert.throws(() => new Local(home, [{ plant: 1, psa: sharedScans, scans: sharedScans }]), /distinct PSA/);
+
+  const tngaToken = "1234567TNGA122011531010";
+  const tngaRule = { ...rule, variant: "122", assignment: 8 };
+  const reader = {
+    async master(plant, engines) {
+      return buildPlan(engines, [plant === 1 ? rule : tngaRule]);
+    },
+    async cards() {
+      return [];
+    },
+  };
+  fs.writeFileSync(path.join(psaGD, A + "_Sequence list create.csv"), seq[0]);
+  fs.writeFileSync(path.join(psaTNGA, A + "_Sequence list create.csv"), tngaToken);
+  fs.writeFileSync(
+    path.join(sharedScans, "combined.csv"),
+    header + [scan(0, d1, "10:00"), [tngaToken, d1, "10:05"].join(",")].join("\r\n"),
+  );
+  const gdRes = await runCycle(gdInput, db, local, reader, fileStart(midnight), 0);
+  const tngaRes = await runCycle(tngaInput, db, local, reader, fileStart(midnight), 0);
+  assert.deepEqual(gdRes.issues, []);
+  assert.deepEqual(tngaRes.issues, []);
+  assert.equal(gdRes.newScans, 1);
+  assert.equal(tngaRes.newScans, 1);
+  assert.equal(gdRes.closed[0].produced, 1);
+  assert.equal(tngaRes.closed[0].produced, 1);
+  assert.ok(local.exists(paths.daily("GD", d1)));
+  assert.ok(local.exists(paths.daily("TNGA", d1)));
+});

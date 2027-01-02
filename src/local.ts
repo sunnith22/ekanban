@@ -31,25 +31,38 @@ export function configuration(env: NodeJS.ProcessEnv): Inputs[] {
 export class Local {
   readonly root: string;
   private readonly device: number;
-  private readonly sources: string[];
+  private readonly inputs: Inputs[];
   constructor(appDir: string, inputs: Inputs[], outputName: "local" | "demo-output" = "local") {
     const app = fs.realpathSync(appDir);
     this.root = path.join(app, outputName);
     this.device = fs.statSync(app).dev;
-    this.sources = inputs.flatMap((i) => [i.psa, i.scans]);
+    this.inputs = inputs;
     if (process.platform !== "win32" && relative("/mnt", this.root))
       throw Error("Install the service on local disk outside /mnt.");
     this.checkInputs();
     this.mkdir(this.root);
   }
   checkInputs() {
-    const paths = this.sources.map(realOrResolved);
-    for (const p of paths) {
-      if (relative(p, this.root) || relative(this.root, p))
-        throw Error("Local output overlaps an input directory.");
+    const psaPaths = new Set<string>();
+    const scanPaths = new Set<string>();
+    for (const i of this.inputs) {
+      const psa = realOrResolved(i.psa);
+      const scans = realOrResolved(i.scans);
+      for (const p of [psa, scans]) {
+        if (relative(p, this.root) || relative(this.root, p))
+          throw Error("Local output overlaps an input directory.");
+      }
+      if (psa === scans) throw Error("Use distinct PSA and production-scan directories.");
+      if (psaPaths.has(psa)) throw Error("Use distinct PSA directories for each plant.");
+      psaPaths.add(psa);
+      scanPaths.add(scans);
     }
-    if (new Set(paths).size !== paths.length)
-      throw Error("Use distinct PSA and production-scan directories.");
+    // Sharing one production-scan directory across plants is allowed because
+    // parseScans filters rows by plant code (GD / TNGA). A PSA directory must
+    // never also be a scan directory.
+    for (const p of psaPaths) {
+      if (scanPaths.has(p)) throw Error("Use distinct PSA and production-scan directories.");
+    }
   }
   private mkdir(dir: string) {
     if (!relative(this.root, dir)) throw Error("Invalid local output path.");
